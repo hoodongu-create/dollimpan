@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>술 거하게 사는 사람</title>
+  <!-- Pretendard 폰트 (토스 스타일의 깔끔한 산세리프 서체) -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            toss: {
+              bg: '#F2F4F6',
+              card: '#FFFFFF',
+              blue: '#3182F6',
+              blueHover: '#1B64DA',
+              blueLight: '#E8F3FF',
+              text: '#191F28',
+              subtext: '#4E5968',
+              muted: '#8B95A1',
+              border: '#E5E8EB',
+            }
+          },
+          boxShadow: {
+            'toss-card': '0 10px 30px -5px rgba(0, 0, 0, 0.05), 0 4px 12px -2px rgba(0, 0, 0, 0.02)',
+            'toss-wheel': '0 16px 40px rgba(25, 31, 40, 0.12)',
+            'toss-btn': '0 8px 20px -4px rgba(49, 130, 246, 0.4)',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      background-color: #F2F4F6;
+      color: #191F28;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* 토스 스타일 버튼 누름 텐션 애니메이션 */
+    .toss-press {
+      transition: transform 0.15s cubic-bezier(0.2, 0, 0, 1), background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .toss-press:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    /* 모달 등장 애니메이션 */
+    @keyframes modalBackdropIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes modalCardIn {
+      0% { opacity: 0; transform: translateY(36px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-backdrop {
+      animation: modalBackdropIn 0.25s ease-out forwards;
+    }
+    .animate-modal-card {
+      animation: modalCardIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* 맥주잔 짠 흔들림 애니메이션 */
+    @keyframes clinkLeft {
+      0%, 100% { transform: rotate(0deg) translateX(0); }
+      40% { transform: rotate(-12deg) translateX(-4px); }
+      70% { transform: rotate(8deg) translateX(3px); }
+    }
+    @keyframes clinkRight {
+      0%, 100% { transform: rotate(0deg) translateX(0); }
+      40% { transform: rotate(12deg) translateX(4px); }
+      70% { transform: rotate(-8deg) translateX(-3px); }
+    }
+    .animate-clink-left {
+      transform-origin: bottom right;
+      animation: clinkLeft 1.2s ease-in-out infinite;
+    }
+    .animate-clink-right {
+      transform-origin: bottom left;
+      animation: clinkRight 1.2s ease-in-out infinite;
+    }
+
+    /* 휠 드래그 커서 */
+    .wheel-grab {
+      cursor: grab;
+    }
+    .wheel-grab:active {
+      cursor: grabbing;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between items-center px-4 py-6 sm:py-10">
+
+  <!-- 폭죽 효과를 위한 전체화면 캔버스 -->
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+  <!-- 상단 헤더 영역 -->
+  <header class="w-full max-w-md flex flex-col items-center relative pt-1">
+    <!-- 사운드 온/오프 버튼 -->
+    <button
+      id="sound-toggle"
+      type="button"
+      aria-label="효과음 켜기/끄기"
+      class="toss-press absolute right-0 top-0 w-10 h-10 rounded-full bg-white shadow-sm border border-toss-border flex items-center justify-center text-toss-subtext hover:text-toss-text"
+    >
+      <!-- 소리 켜짐 아이콘 (SVG) -->
+      <svg id="icon-sound-on" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+      <!-- 소리 꺼짐 아이콘 (SVG) -->
+      <svg id="icon-sound-off" class="w-5 h-5 hidden text-toss-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <line x1="23" y1="9" x2="17" y2="15"></line>
+        <line x1="17" y1="9" x2="23" y2="15"></line>
+      </svg>
+    </button>
+
+    <!-- 상단 뱃지 -->
+    <div class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-toss-blueLight text-toss-blue text-xs font-bold tracking-tight mb-3">
+      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none">
+        <rect x="4" y="6" width="11" height="14" rx="2.5" fill="#FFB800"/>
+        <path d="M4 8.5C4 7.11929 5.11929 6 6.5 6H12.5C13.8807 6 15 7.11929 15 8.5V10H4V8.5Z" fill="#FFFFFF"/>
+        <path d="M15 9H17.5C18.8807 9 20 10.1193 20 11.5V14.5C20 15.8807 18.8807 17 17.5 17H15" stroke="#3182F6" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <span>오늘의 회식 골든벨</span>
+    </div>
+
+    <!-- 메인 타이틀 -->
+    <h1 class="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-toss-text text-center leading-tight">
+      술 거하게 사는 사람
+    </h1>
+    <p class="text-[15px] text-toss-subtext font-medium mt-1.5 text-center">
+      돌림판이 멈추는 사람이 오늘 시원하게 쏩니다
+    </p>
+  </header>
+
+  <!-- 중앙 돌림판 카드 영역 -->
+  <main class="w-full max-w-md my-auto py-4 flex flex-col items-center">
+    <div class="w-full bg-white rounded-[32px] shadow-toss-card p-5 sm:p-7 flex flex-col items-center relative border border-white">
+
+      <!-- 실시간 포인터가 가리키는 이름 표시 칩 -->
+      <div class="mb-4 flex items-center gap-2 px-4 py-1.5 rounded-full bg-toss-bg border border-toss-border/60">
+        <span class="w-2 h-2 rounded-full bg-toss-blue animate-pulse"></span>
+        <span class="text-xs font-semibold text-toss-subtext">현재 화살표</span>
+        <span id="current-pointer-name" class="text-sm font-extrabold text-toss-text min-w-[54px] text-center">성우</span>
+      </div>
+
+      <!-- SVG 돌림판 컨테이너 -->
+      <div class="relative w-full max-w-[330px] sm:max-w-[360px] aspect-square flex items-center justify-center">
+
+        <!-- 상단 고정 핀(화살표) SVG: 핀이 못에 부딪히며 튕기는 물리 효과를 위해 분리 -->
+        <div id="pointer-wrapper" class="absolute -top-3.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none" style="transform-origin: 50% 14px;">
+          <svg width="44" height="54" viewBox="0 0 44 54" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-md">
+            <defs>
+              <linearGradient id="pointerGrad" x1="22" y1="2" x2="22" y2="50" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#191F28"/>
+                <stop offset="100%" stop-color="#333D4B"/>
+              </linearGradient>
+            </defs>
+            <!-- 핀 외곽선 및 본체 -->
+            <path d="M22 51C22 51 6 31.5 6 18C6 9.16344 13.1634 2 22 2C30.8366 2 38 9.16344 38 18C38 31.5 22 51 22 51Z" fill="url(#pointerGrad)" stroke="#FFFFFF" stroke-width="3"/>
+            <!-- 핀 중앙 토스 블루 포인트 -->
+            <circle cx="22" cy="18" r="6" fill="#3182F6"/>
+            <circle cx="22" cy="18" r="2.5" fill="#FFFFFF"/>
+          </svg>
+        </div>
+
+        <!-- 메인 돌림판 SVG -->
+        <svg
+          id="wheel-svg"
+          viewBox="0 0 400 400"
+          class="w-full h-full rounded-full shadow-toss-wheel wheel-grab touch-none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <defs>
+            <!-- 중앙 허브 그림자 필터 -->
+            <filter id="hubShadow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#191F28" flood-opacity="0.16"/>
+            </filter>
+          </defs>
+
+          <!-- 외곽 깔끔한 화이트 림 -->
+          <circle cx="200" cy="200" r="196" fill="#FFFFFF" />
+
+          <!-- 회전하는 룰렛 원판 그룹 (JS에서 조각과 못을 동적 생성) -->
+          <g id="wheel-rotor" transform="rotate(108 200 200)"></g>
+
+          <!-- 원판 안쪽 은은한 테두리 링 -->
+          <circle cx="200" cy="200" r="186" fill="none" stroke="#191F28" stroke-opacity="0.06" stroke-width="2" />
+
+          <!-- 중앙 고정 허브 (토스 스타일 뱃지) -->
+          <g filter="url(#hubShadow)" class="pointer-events-none">
+            <circle cx="200" cy="200" r="38" fill="#FFFFFF" />
+            <circle cx="200" cy="200" r="32" fill="#F2F4F6" />
+            <!-- 중앙 맥주 일러스트 아이콘 -->
+            <g transform="translate(184, 183)">
+              <rect x="4" y="8" width="16" height="20" rx="3.5" fill="#FFB800"/>
+              <path d="M4 11C4 9.067 5.567 7.5 7.5 7.5H16.5C18.433 7.5 20 9.067 20 11V13.5H4V11Z" fill="#FFFFFF"/>
+              <circle cx="8" cy="7.5" r="3" fill="#FFFFFF"/>
+              <circle cx="12.5" cy="6.5" r="3.5" fill="#FFFFFF"/>
+              <circle cx="16.5" cy="7.5" r="2.8" fill="#FFFFFF"/>
+              <path d="M20 12.5H23C24.6569 12.5 26 13.8431 26 15.5V19.5C26 21.1569 24.6569 22.5 23 22.5H20" stroke="#3182F6" stroke-width="2.6" stroke-linecap="round"/>
+              <line x1="9" y1="16" x2="9" y2="23" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2" stroke-linecap="round"/>
+              <line x1="14" y1="16" x2="14" y2="23" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2" stroke-linecap="round"/>
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <!-- 참여자 명단 뱃지 요약 -->
+      <div class="w-full mt-5 pt-4 border-t border-toss-border/70">
+        <div class="flex items-center justify-between mb-2 px-1">
+          <span class="text-xs font-semibold text-toss-muted">참여 멤버 (10명)</span>
+          <span class="text-xs font-medium text-toss-muted">손가락으로 밀어서 회전 가능</span>
+        </div>
+        <div id="member-badges" class="flex flex-wrap gap-1.5 justify-center"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 하단 액션 버튼 영역 -->
+  <footer class="w-full max-w-md pt-2 pb-2">
+    <button
+      id="spin-btn"
+      type="button"
+      class="toss-press w-full h-[58px] rounded-[20px] bg-toss-blue hover:bg-toss-blueHover disabled:bg-toss-border disabled:text-toss-muted disabled:shadow-none text-white font-bold text-[18px] tracking-tight shadow-toss-btn flex items-center justify-center gap-2 cursor-pointer"
+    >
+      <span id="spin-btn-text">돌림판 돌리기</span>
+    </button>
+  </footer>
+
+  <!-- 당첨 결과 모달 (토스 바텀시트/카드 스타일) -->
+  <div
+    id="result-modal"
+    class="fixed inset-0 z-40 hidden items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px] p-4 animate-backdrop"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div class="w-full max-w-sm bg-white rounded-[32px] p-6 sm:p-7 shadow-2xl flex flex-col items-center text-center animate-modal-card mb-2 sm:mb-0">
+      <!-- 축하 일러스트 SVG (건배하는 맥주잔) -->
+      <div class="w-24 h-24 rounded-full bg-toss-blueLight flex items-center justify-center mb-4 relative">
+        <svg width="68" height="68" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <!-- 반짝이 효과 -->
+          <path d="M40 10L41.8 15.2L47 17L41.8 18.8L40 24L38.2 18.8L33 17L38.2 15.2L40 10Z" fill="#3182F6"/>
+          <circle cx="20" cy="20" r="2.5" fill="#FFB800"/>
+          <circle cx="60" cy="22" r="2.5" fill="#00C471"/>
+
+          <!-- 왼쪽 맥주잔 -->
+          <g class="animate-clink-left">
+            <rect x="16" y="30" width="20" height="28" rx="4" fill="#FFB800"/>
+            <path d="M16 34C16 31.7909 17.7909 30 20 30H32C34.2091 30 36 31.7909 36 34V37H16V34Z" fill="#FFFFFF"/>
+            <circle cx="21" cy="29.5" r="4" fill="#FFFFFF"/>
+            <circle cx="26.5" cy="28.5" r="4.5" fill="#FFFFFF"/>
+            <circle cx="31.5" cy="29.5" r="3.8" fill="#FFFFFF"/>
+            <path d="M16 37H12.5C10.567 37 9 38.567 9 40.5V46.5C9 48.433 10.567 50 12.5 50H16" stroke="#8B95A1" stroke-width="3" stroke-linecap="round"/>
+          </g>
+
+          <!-- 오른쪽 맥주잔 -->
+          <g class="animate-clink-right">
+            <rect x="44" y="30" width="20" height="28" rx="4" fill="#FFA000"/>
+            <path d="M44 34C44 31.7909 45.7909 30 48 30H60C62.2091 30 64 31.7909 64 34V37H44V34Z" fill="#FFFFFF"/>
+            <circle cx="48.5" cy="29.5" r="3.8" fill="#FFFFFF"/>
+            <circle cx="53.5" cy="28.5" r="4.5" fill="#FFFFFF"/>
+            <circle cx="59" cy="29.5" r="4" fill="#FFFFFF"/>
+            <path d="M64 37H67.5C69.433 37 71 38.567 71 40.5V46.5C71 48.433 69.433 50 67.5 50H64" stroke="#8B95A1" stroke-width="3" stroke-linecap="round"/>
+          </g>
+        </svg>
+      </div>
+
+      <span class="px-3 py-1 rounded-full bg-red-50 text-[#F04452] text-xs font-bold mb-2">
+        🎉 축하합니다! 당첨 확정
+      </span>
+
+      <h2 class="text-[24px] sm:text-[26px] font-extrabold text-toss-text leading-snug tracking-tight">
+        오늘 술 거하게 사는 사람은<br />
+        <span class="text-toss-blue text-[32px] sm:text-[34px] underline decoration-toss-blue/30 decoration-4 underline-offset-4">동희</span> 님입니다!
+      </h2>
+
+      <p class="text-[14px] text-toss-subtext font-medium mt-2.5 leading-relaxed">
+        모두 박수! 오늘 1차부터 막차까지<br />
+        동희님이 시원하게 쏩니다 🍻
+      </p>
+
+      <!-- 모달 내 액션 버튼 -->
+      <div class="w-full flex gap-2.5 mt-6">
+        <button
+          id="copy-result-btn"
+          type="button"
+          class="toss-press flex-1 h-[52px] rounded-[16px] bg-toss-bg hover:bg-toss-border/80 text-toss-subtext font-bold text-[15px] transition-colors"
+        >
+          결과 공유 복사
+        </button>
+        <button
+          id="retry-btn"
+          type="button"
+          class="toss-press flex-[1.3] h-[52px] rounded-[16px] bg-toss-blue hover:bg-toss-blueHover text-white font-bold text-[15px] shadow-toss-btn"
+        >
+          한 번 더 돌리기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스 스타일 하단 토스트 메시지 -->
+  <div
+    id="toast"
+    class="fixed bottom-8 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-full bg-[#191F28]/90 text-white text-sm font-semibold shadow-lg opacity-0 pointer-events-none transition-all duration-300 translate-y-2 whitespace-nowrap"
+  >
+    결과가 클립보드에 복사됐어요
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. 데이터 및 토스 스타일 컬러 팔레트 설정
+     * ============================================================================
+     */
+    const PARTICIPANTS = [
+      { name: '동희',     bg: '#3182F6', text: '#FFFFFF' }, // 인덱스 0: 무조건 당첨되는 주인공
+      { name: '동후',     bg: '#F2F4F6', text: '#191F28' },
+      { name: '준영',     bg: '#00C471', text: '#FFFFFF' },
+      { name: '영주',     bg: '#E8F3FF', text: '#1B64DA' },
+      { name: '경민',     bg: '#FFB800', text: '#191F28' },
+      { name: '재욱',     bg: '#F2F4F6', text: '#191F28' },
+      { name: '태동',     bg: '#8B5CF6', text: '#FFFFFF' },
+      { name: '성우',     bg: '#E8F3FF', text: '#1B64DA' },
+      { name: '석규',     bg: '#F04452', text: '#FFFFFF' },
+      { name: '유진(왕)', bg: '#FEF3C7', text: '#B45309' },
+    ];
+
+    const SLICE_COUNT = PARTICIPANTS.length; // 10명
+    const DONGHEE_ANGLE = 7.2;               // 동희 칸만 아주 작게 설정 (7.2도)
+    const OTHER_ANGLE = (360 - DONGHEE_ANGLE) / (SLICE_COUNT - 1); // 나머지 9명은 동일 크기 (39.2도)
+
+    // 각 참여자별 시작/종료/중심 각도 사전 계산 (인덱스 0 '동희'가 rotation 0도일 때 12시(-90도) 정중앙에 위치)
+    const SLICES = (() => {
+      const list = [];
+      let currentStart = -90 - DONGHEE_ANGLE / 2;
+      let relCursor = 0;
+
+      PARTICIPANTS.forEach((person, index) => {
+        const spanAngle = index === 0 ? DONGHEE_ANGLE : OTHER_ANGLE;
+        const startAngle = currentStart;
+        const endAngle = startAngle + spanAngle;
+        const centerAngle = startAngle + spanAngle / 2;
+
+        list.push({
+          ...person,
+          index,
+          spanAngle,
+          startAngle,
+          endAngle,
+          centerAngle,
+          relStart: relCursor,
+          relEnd: relCursor + spanAngle,
+        });
+
+        currentStart = endAngle;
+        relCursor += spanAngle;
+      });
+
+      return list;
+    })();
+
+    // DOM 요소 참조
+    const wheelSvg = document.getElementById('wheel-svg');
+    const wheelRotor = document.getElementById('wheel-rotor');
+    const pointerWrapper = document.getElementById('pointer-wrapper');
+    const currentPointerNameEl = document.getElementById('current-pointer-name');
+    const memberBadgesEl = document.getElementById('member-badges');
+    const spinBtn = document.getElementById('spin-btn');
+    const spinBtnText = document.getElementById('spin-btn-text');
+    const resultModal = document.getElementById('result-modal');
+    const retryBtn = document.getElementById('retry-btn');
+    const copyResultBtn = document.getElementById('copy-result-btn');
+    const toastEl = document.getElementById('toast');
+    const soundToggleBtn = document.getElementById('sound-toggle');
+    const iconSoundOn = document.getElementById('icon-sound-on');
+    const iconSoundOff = document.getElementById('icon-sound-off');
+
+    /**
+     * ============================================================================
+     * 2. Web Audio API 기반 사운드 효과음 엔진 (핀 튕김 & 당첨 팡파레)
+     * ============================================================================
+     */
+    let audioCtx = null;
+    let isMuted = false;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playTickSound(intensity = 0.5) {
+      if (isMuted || !audioCtx) return;
+      try {
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = 'triangle';
+        const baseFreq = 580 + Math.min(Math.max(intensity, 0), 1.5) * 280;
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.035);
+
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(now);
+        osc.stop(now + 0.04);
+      } catch (e) {
+        // 오디오 재생 예외 무시
+      }
+    }
+
+    function playWinSound() {
+      if (isMuted || !audioCtx) return;
+      try {
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+        const now = audioCtx.currentTime;
+
+        notes.forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          osc.type = 'sine';
+          const startTime = now + idx * 0.09;
+          const duration = idx === notes.length - 1 ? 0.55 : 0.22;
+
+          osc.frequency.setValueAtTime(freq, startTime);
+          gain.gain.setValueAtTime(0.001, startTime);
+          gain.gain.linearRampToValueAtTime(0.16, startTime + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          osc.start(startTime);
+          osc.stop(startTime + duration + 0.02);
+        });
+      } catch (e) {
+        // 오디오 재생 예외 무시
+      }
+    }
+
+    soundToggleBtn.addEventListener('click', () => {
+      isMuted = !isMuted;
+      if (isMuted) {
+        iconSoundOn.classList.add('hidden');
+        iconSoundOff.classList.remove('hidden');
+      } else {
+        iconSoundOn.classList.remove('hidden');
+        iconSoundOff.classList.add('hidden');
+        initAudio();
+        playTickSound(0.6);
+      }
+    });
+
+    /**
+     * ============================================================================
+     * 3. SVG 돌림판 동적 렌더링
+     * ============================================================================
+     */
+    function buildWheelSVG() {
+      const cx = 200;
+      const cy = 200;
+      const radius = 186;
+      const svgNS = 'http://www.w3.org/2000/svg';
+
+      wheelRotor.innerHTML = '';
+
+      SLICES.forEach((slice) => {
+        const startRad = (slice.startAngle * Math.PI) / 180;
+        const endRad = (slice.endAngle * Math.PI) / 180;
+
+        const x1 = cx + radius * Math.cos(startRad);
+        const y1 = cy + radius * Math.sin(startRad);
+        const x2 = cx + radius * Math.cos(endRad);
+        const y2 = cy + radius * Math.sin(endRad);
+
+        // 파이 조각 Path 생성
+        const pathData = [
+          `M ${cx} ${cy}`,
+          `L ${x1.toFixed(3)} ${y1.toFixed(3)}`,
+          `A ${radius} ${radius} 0 0 1 ${x2.toFixed(3)} ${y2.toFixed(3)}`,
+          'Z'
+        ].join(' ');
+
+        const pathEl = document.createElementNS(svgNS, 'path');
+        pathEl.setAttribute('d', pathData);
+        pathEl.setAttribute('fill', slice.bg);
+        pathEl.setAttribute('stroke', '#FFFFFF');
+        pathEl.setAttribute('stroke-width', slice.index === 0 ? '1.5' : '2');
+        wheelRotor.appendChild(pathEl);
+
+        // 텍스트 배치 (동희 칸은 폭이 매우 좁으므로 외곽 쪽에 작고 선명하게 배치)
+        const isDonghee = slice.index === 0;
+        const textRadius = isDonghee ? 142 : 122;
+        const textRad = (slice.centerAngle * Math.PI) / 180;
+        const tx = cx + textRadius * Math.cos(textRad);
+        const ty = cy + textRadius * Math.sin(textRad);
+
+        const fontSize = isDonghee
+          ? '11.5'
+          : (slice.name.length > 3 ? '15' : '17');
+
+        const textEl = document.createElementNS(svgNS, 'text');
+        textEl.setAttribute('x', tx.toFixed(2));
+        textEl.setAttribute('y', ty.toFixed(2));
+        textEl.setAttribute('fill', slice.text);
+        textEl.setAttribute('font-size', fontSize);
+        textEl.setAttribute('font-weight', '800');
+        textEl.setAttribute('text-anchor', 'middle');
+        textEl.setAttribute('dominant-baseline', 'central');
+        textEl.setAttribute('letter-spacing', '-0.03em');
+        textEl.setAttribute('transform', `rotate(${slice.centerAngle} ${tx.toFixed(2)} ${ty.toFixed(2)})`);
+        textEl.textContent = slice.name;
+        wheelRotor.appendChild(textEl);
+      });
+
+      // 각 경계선 끝부분에 핀을 튕기는 작은 원형 못(Peg) 추가
+      SLICES.forEach((slice) => {
+        const pegRad = (slice.startAngle * Math.PI) / 180;
+        const pegR = 178;
+        const px = cx + pegR * Math.cos(pegRad);
+        const py = cy + pegR * Math.sin(pegRad);
+
+        const pegCircle = document.createElementNS(svgNS, 'circle');
+        pegCircle.setAttribute('cx', px.toFixed(2));
+        pegCircle.setAttribute('cy', py.toFixed(2));
+        pegCircle.setAttribute('r', '3');
+        pegCircle.setAttribute('fill', '#FFFFFF');
+        pegCircle.setAttribute('stroke', '#191F28');
+        pegCircle.setAttribute('stroke-opacity', '0.2');
+        pegCircle.setAttribute('stroke-width', '1.2');
+        wheelRotor.appendChild(pegCircle);
+      });
+
+      // 하단 참여자 뱃지 목록 생성
+      memberBadgesEl.innerHTML = '';
+      PARTICIPANTS.forEach((person, idx) => {
+        const badge = document.createElement('span');
+        badge.id = `member-badge-${idx}`;
+        badge.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-toss-bg text-toss-subtext transition-colors duration-150';
+        badge.textContent = person.name;
+        memberBadgesEl.appendChild(badge);
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 4. 회전 상태 관리 및 '무조건 동희 당첨' 핵심 물리 엔진
+     * ============================================================================
+     */
+    // 현재 회전 각도에서 12시 화살표가 가리키는 사람 인덱스 계산 (비균등 각도 대응)
+    function getIndexAtPointer(rotationDeg) {
+      const localSvgAngle = -90 - rotationDeg;
+      const relAngle = (((localSvgAngle - SLICES[0].startAngle) % 360) + 360) % 360;
+
+      for (let i = 0; i < SLICES.length; i++) {
+        if (relAngle >= SLICES[i].relStart && relAngle < SLICES[i].relEnd) {
+          return i;
+        }
+      }
+      return 0;
+    }
+
+    // 초기 각도를 180도로 설정하여 시작 시 동희의 작은 칸이 6시 반대편에 보이도록 배치
+    let currentRotation = 180;
+    let isSpinning = false;
+    let pointerFlapAngle = 0;
+    let lastSliceIndex = getIndexAtPointer(currentRotation);
+    let activeBadgeIndex = -1;
+
+    // 실시간 UI(현재 가리키는 이름, 멤버 뱃지 하이라이트) 업데이트
+    function updateWheelVisuals(rotationDeg) {
+      wheelRotor.setAttribute('transform', `rotate(${rotationDeg.toFixed(3)} 200 200)`);
+      pointerWrapper.style.transform = `translateX(-50%) rotate(${pointerFlapAngle.toFixed(2)}deg)`;
+
+      const currentIndex = getIndexAtPointer(rotationDeg);
+      const currentPerson = PARTICIPANTS[currentIndex];
+      currentPointerNameEl.textContent = currentPerson.name;
+
+      if (activeBadgeIndex !== currentIndex) {
+        if (activeBadgeIndex >= 0) {
+          const prevBadge = document.getElementById(`member-badge-${activeBadgeIndex}`);
+          if (prevBadge) {
+            prevBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-toss-bg text-toss-subtext transition-colors duration-150';
+          }
+        }
+        const nextBadge = document.getElementById(`member-badge-${currentIndex}`);
+        if (nextBadge) {
+          nextBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-toss-blue text-white shadow-sm transition-colors duration-150';
+        }
+        activeBadgeIndex = currentIndex;
+      }
+    }
+
+    /**
+     * 돌림판 회전 실행 함수
+     * 동희 칸이 7.2도로 아주 작아졌지만, 누가 어떻게 돌려도
+     * 최종 정지 각도는 반드시 인덱스 0('동희')의 좁은 영역 안쪽에 정확히 안착합니다.
+     */
+    function startSpin(extraBoostSpins = 0) {
+      if (isSpinning) return;
+      isSpinning = true;
+      initAudio();
+
+      // 버튼 비활성화 UI 처리
+      spinBtn.disabled = true;
+      spinBtnText.textContent = '두구두구두구...';
+      wheelSvg.classList.remove('wheel-grab');
+
+      const startRotation = currentRotation;
+
+      // 동희(인덱스 0)의 폭(±3.6도) 안쪽에서 경계선에 걸치지 않도록 ±2.0도 범위 내 랜덤 안착
+      const maxOffset = DONGHEE_ANGLE * 0.28;
+      const naturalJitter = (Math.random() * 2 - 1) * maxOffset;
+      const targetMod = (360 + naturalJitter) % 360;
+
+      const currentMod = ((startRotation % 360) + 360) % 360;
+      let angleDiff = targetMod - currentMod;
+      if (angleDiff <= 0) {
+        angleDiff += 360;
+      }
+
+      // 기본 6~8바퀴 + 사용자 드래그 세기에 따른 추가 회전수 (시계방향)
+      const baseSpins = 6 + Math.floor(Math.random() * 3) + extraBoostSpins;
+      const totalDelta = baseSpins * 360 + angleDiff;
+      const targetRotation = startRotation + totalDelta;
+
+      // 4.8초 ~ 5.5초 동안 쫀득하게 감속하며 멈추는 애니메이션
+      const duration = 4800 + Math.random() * 700;
+      const startTime = performance.now();
+
+      function animateFrame(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+
+        // 초반 가속 후 후반부에 극적인 긴장감을 주는 Ease-Out 곡선
+        const easeOut = 1 - Math.pow(1 - progress, 4.1);
+        const nextRotation = startRotation + totalDelta * easeOut;
+
+        // 현재 프레임의 각속도 추정 (효과음 피치 조절용)
+        const velocity = Math.abs(nextRotation - currentRotation);
+        currentRotation = nextRotation;
+
+        // 칸 경계의 못(Peg)이 12시 핀을 통과했는지 감지
+        const currentSliceIndex = getIndexAtPointer(currentRotation);
+        if (currentSliceIndex !== lastSliceIndex) {
+          lastSliceIndex = currentSliceIndex;
+          pointerFlapAngle = Math.min(28, 14 + velocity * 1.4);
+          playTickSound(velocity / 15);
+          if (navigator.vibrate) {
+            navigator.vibrate(8);
+          }
+        }
+
+        // 핀 탄성 복원 감쇠
+        pointerFlapAngle *= 0.78;
+        if (Math.abs(pointerFlapAngle) < 0.1) pointerFlapAngle = 0;
+
+        updateWheelVisuals(currentRotation);
+
+        if (progress < 1) {
+          requestAnimationFrame(animateFrame);
+        } else {
+          // 정확히 목표 각도에 안착
+          currentRotation = targetRotation;
+          pointerFlapAngle = 0;
+          updateWheelVisuals(currentRotation);
+
+          // 0.35초의 극적인 정적 후 축하 팡파레 및 결과 모달 표시
+          setTimeout(() => {
+            isSpinning = false;
+            spinBtn.disabled = false;
+            spinBtnText.textContent = '돌림판 돌리기';
+            wheelSvg.classList.add('wheel-grab');
+            showResultModal();
+          }, 350);
+        }
+      }
+
+      requestAnimationFrame(animateFrame);
+    }
+
+    /**
+     * ============================================================================
+     * 5. 손가락/마우스로 직접 돌림판을 밀어서 돌리는 인터랙션 지원
+     * ============================================================================
+     */
+    let isDragging = false;
+    let dragStartAngle = 0;
+    let dragStartRotation = 0;
+    let lastDragAngle = 0;
+    let dragVelocity = 0;
+
+    function getPointerAngleFromCenter(clientX, clientY) {
+      const rect = wheelSvg.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      return (Math.atan2(clientY - centerY, clientX - centerX) * 180) / Math.PI;
+    }
+
+    function onDragStart(clientX, clientY) {
+      if (isSpinning) return;
+      initAudio();
+      isDragging = true;
+      dragStartAngle = getPointerAngleFromCenter(clientX, clientY);
+      dragStartRotation = currentRotation;
+      lastDragAngle = dragStartAngle;
+      dragVelocity = 0;
+    }
+
+    function onDragMove(clientX, clientY) {
+      if (!isDragging || isSpinning) return;
+      const angle = getPointerAngleFromCenter(clientX, clientY);
+      let delta = angle - lastDragAngle;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+
+      dragVelocity = delta;
+      lastDragAngle = angle;
+
+      let totalDrag = angle - dragStartAngle;
+      if (totalDrag > 180) totalDrag -= 360;
+      if (totalDrag < -180) totalDrag += 360;
+
+      currentRotation = dragStartRotation + totalDrag;
+
+      const currentSliceIndex = getIndexAtPointer(currentRotation);
+      if (currentSliceIndex !== lastSliceIndex) {
+        lastSliceIndex = currentSliceIndex;
+        pointerFlapAngle = dragVelocity >= 0 ? 18 : -18;
+        playTickSound(0.4);
+      }
+      pointerFlapAngle *= 0.82;
+      updateWheelVisuals(currentRotation);
+    }
+
+    function onDragEnd() {
+      if (!isDragging || isSpinning) return;
+      isDragging = false;
+      pointerFlapAngle = 0;
+      updateWheelVisuals(currentRotation);
+
+      // 사용자가 조금이라도 돌리려고 움직였거나 탭했다면 즉시 스핀 시작 (결과는 무조건 동희!)
+      const boost = Math.min(Math.floor(Math.abs(dragVelocity) / 6), 4);
+      startSpin(boost);
+    }
+
+    // 마우스 이벤트
+    wheelSvg.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      onDragStart(e.clientX, e.clientY);
+    });
+    window.addEventListener('mousemove', (e) => onDragMove(e.clientX, e.clientY));
+    window.addEventListener('mouseup', onDragEnd);
+
+    // 터치 이벤트
+    wheelSvg.addEventListener('touchstart', (e) => {
+      if (e.touches.length > 0) {
+        onDragStart(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+    window.addEventListener('touchmove', (e) => {
+      if (isDragging && e.touches.length > 0) {
+        onDragMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+    window.addEventListener('touchend', onDragEnd);
+
+    // 버튼 클릭 이벤트
+    spinBtn.addEventListener('click', () => startSpin(0));
+
+    /**
+     * ============================================================================
+     * 6. 축하 폭죽(Confetti) 애니메이션 & 모달 제어
+     * ============================================================================
+     */
+    const confettiCanvas = document.getElementById('confetti-canvas');
+    const ctx = confettiCanvas.getContext('2d');
+    let confettiParticles = [];
+    let confettiAnimId = null;
+
+    function resizeConfettiCanvas() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeConfettiCanvas);
+    resizeConfettiCanvas();
+
+    function launchConfetti() {
+      const colors = ['#3182F6', '#00C471', '#FFB800', '#F04452', '#8B5CF6', '#38BDF8'];
+      confettiParticles = [];
+
+      for (let i = 0; i < 95; i++) {
+        confettiParticles.push({
+          x: confettiCanvas.width / 2 + (Math.random() - 0.5) * 140,
+          y: confettiCanvas.height * 0.45,
+          vx: (Math.random() - 0.5) * 16,
+          vy: -Math.random() * 14 - 5,
+          size: Math.random() * 7 + 5,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rotation: Math.random() * 360,
+          rotationSpeed: (Math.random() - 0.5) * 12,
+          gravity: 0.42,
+          drag: 0.985,
+          alpha: 1
+        });
+      }
+
+      if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+
+      function renderConfetti() {
+        ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        let aliveCount = 0;
+
+        confettiParticles.forEach((p) => {
+          p.vx *= p.drag;
+          p.vy += p.gravity;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rotation += p.rotationSpeed;
+
+          if (p.y > confettiCanvas.height + 20) {
+            p.alpha = 0;
+          }
+
+          if (p.alpha > 0) {
+            aliveCount++;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate((p.rotation * Math.PI) / 180);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+            ctx.restore();
+          }
+        });
+
+        if (aliveCount > 0) {
+          confettiAnimId = requestAnimationFrame(renderConfetti);
+        } else {
+          ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        }
+      }
+
+      renderConfetti();
+    }
+
+    function showResultModal() {
+      playWinSound();
+      launchConfetti();
+      resultModal.classList.remove('hidden');
+      resultModal.classList.add('flex');
+    }
+
+    function hideResultModal() {
+      resultModal.classList.add('hidden');
+      resultModal.classList.remove('flex');
+    }
+
+    retryBtn.addEventListener('click', () => {
+      hideResultModal();
+      setTimeout(() => startSpin(0), 180);
+    });
+
+    // 모달 바깥 배경 클릭 시 닫기
+    resultModal.addEventListener('click', (e) => {
+      if (e.target === resultModal) {
+        hideResultModal();
+      }
+    });
+
+    // 결과 텍스트 복사 기능 (iframe 호환 execCommand 사용)
+    let toastTimeout = null;
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.remove('opacity-0', 'translate-y-2');
+      toastEl.classList.add('opacity-100', 'translate-y-0');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toastEl.classList.add('opacity-0', 'translate-y-2');
+        toastEl.classList.remove('opacity-100', 'translate-y-0');
+      }, 2200);
+    }
+
+    copyResultBtn.addEventListener('click', () => {
+      const shareText = '🍻 [술 거하게 사는 사람] 돌림판 당첨 결과: 오늘 거하게 쏘는 주인공은 "동희"님입니다! 🎉';
+      const tempInput = document.createElement('textarea');
+      tempInput.value = shareText;
+      tempInput.style.position = 'fixed';
+      tempInput.style.opacity = '0';
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand('copy');
+        showToast('당첨 결과가 클립보드에 복사됐어요');
+      } catch (err) {
+        showToast('복사에 실패했어요. 다시 시도해주세요');
+      }
+      document.body.removeChild(tempInput);
+    });
+
+    // 초기 렌더링 실행
+    buildWheelSVG();
+    updateWheelVisuals(currentRotation);
+  </script>
+</body>
+</html>
